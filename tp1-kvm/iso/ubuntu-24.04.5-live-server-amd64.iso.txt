@@ -1,0 +1,1 @@
+ISO utilisee pour le TP1 : ubuntu-24.04.5-live-server-amd64.iso
