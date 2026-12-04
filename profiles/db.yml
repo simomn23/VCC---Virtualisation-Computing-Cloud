@@ -1,0 +1,5 @@
+role: db
+service: postgresql
+packages:
+  - postgresql
+  - postgresql-contrib

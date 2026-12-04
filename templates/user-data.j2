@@ -1,0 +1,40 @@
+#cloud-config
+hostname: {{ hostname }}
+manage_etc_hosts: true
+
+users:
+  - default
+  - name: {{ username }}
+    shell: /bin/bash
+    groups: [sudo]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - {{ ssh_public_key }}
+
+ssh_pwauth: false
+package_update: true
+
+packages:
+{% for pkg in packages %}
+  - {{ pkg }}
+{% endfor %}
+
+write_files:
+  - path: /etc/tp2-role
+    content: |
+      role: {{ role }}
+      service: {{ service | default('none') }}
+      vm: {{ name }}
+    permissions: '0644'
+  - path: /etc/motd
+    content: |
+      Laboratoire BD2C — Cloud-Init
+      Instance : {{ name }} ({{ hostname }}) — rôle : {{ role }}
+    permissions: '0644'
+
+runcmd:
+{% if service is defined and service != 'none' %}
+  - [sh, -c, 'systemctl enable --now {{ service }}']
+{% endif %}
+  - [sh, -c, 'echo "Instance {{ name }} prête" >> /var/log/tp2-boot.log']

@@ -1,0 +1,8 @@
+role: admin
+service: none
+packages:
+  - htop
+  - tree
+  - vim
+  - curl
+  - net-tools

@@ -1,0 +1,6 @@
+*.iso
+*.qcow2
+*.zst
+.venv/
+__pycache__/
+*.pyc
