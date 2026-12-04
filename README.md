@@ -14,7 +14,7 @@ sur l'hyperviseur KVM/libvirt du TP1.
 | `profiles/` | profils de service `web.yml`, `db.yml`, `admin.yml` | `profiles/` |
 | `templates/` | template Jinja2 `user-data.j2` | `templates/` |
 | `inventory/` | inventaire `vms.yml` (3 VM) | `inventory/` |
-| `scripts/` | `setup.sh`, `build-seed.sh`, `deploy.sh`, `check.sh`, `cleanup.sh` | — |
+| `scripts/` | `setup.sh`, `build-seed.sh`, `deploy.sh`, `check.sh`, `verify-vm.sh`, `cleanup.sh` | — |
 | `output/` | configurations générées par VM (`user-data`, `meta-data`, `network-config`) | `generated/` |
 | `images/` | références de l'image de base et des seeds | `images/` |
 | `generate.py` | génération Jinja2 → `output/` | `generate.py` |
@@ -44,6 +44,9 @@ bash scripts/deploy.sh
 
 # 5. Vérifier
 bash scripts/check.sh
+
+# 6. Vérifier une VM par SSH (hostname, cloud-init, réseau, rôle, services)
+bash scripts/verify-vm.sh <IP>
 ```
 
 Connexion SSH :

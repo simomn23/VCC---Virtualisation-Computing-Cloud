@@ -5,7 +5,8 @@ Nom : **Mohammed** — Master BD2C · FSAC · 2026/2027
 Hôte : Windows 11 + WSL2 Ubuntu 26.04 (7,6 Go de RAM). Invitées : Ubuntu Server 24.04.5.
 Hyperviseur : KVM/libvirt (TP1). Image de base : `ubuntu-template-v1.qcow2`.
 
-> Les résultats marqués `_à compléter_` sont remplis après exécution des commandes.
+> Résultats réels collectés le 4 décembre 2026 sur les VM `bd2c-web` (web01),
+> `bd2c-db` (db01) et `bd2c-admin` (admin01).
 
 ---
 
@@ -22,7 +23,22 @@ cloud-init query ds 2>/dev/null || true
 systemctl list-units "cloud-init*" --all
 ```
 
-**Résultat observé :** _à compléter_
+**Résultat observé sur `web01` :**
+
+```text
+/usr/bin/cloud-init 26.2-0ubuntu1~24.04.2
+status: done
+extended_status: done
+detail: DataSourceNoCloud [seed=/dev/sr0]
+errors: []
+```
+
+Services observés : `cloud-init-local.service`, `cloud-init.service`,
+`cloud-init-hotplugd.service`, `cloud-init-hotplugd.socket`, `cloud-init.target`.
+
+> Le warning `90-installer-network.cfg, insufficient permissions` est bénin :
+> il vient de la configuration réseau de l'installateur Ubuntu et ne bloque pas
+> cloud-init (`errors: []`).
 
 **Rôle d'une datasource :** c'est la source qui fournit à cloud-init les données de
 configuration (`user-data`, `meta-data`, `network-config`). Ici la datasource est
@@ -50,15 +66,18 @@ Validation YAML :
 python3 -c "import yaml; yaml.safe_load(open('cloud-init/user-data')); print('YAML OK')"
 ```
 
-**Résultat :** _à compléter_
+**Résultat :** `YAML OK`. Le fichier contient aussi les blocs des exercices 5 et 7
+(clé SSH, `ssh_pwauth`, `packages`, `write_files`, `runcmd`), fusionnés dans un seul
+document YAML sans clés dupliquées.
 
 ### Exercice 3 — Datasource NoCloud et ISO seed
 
 ```bash
-cd cloud-init
-genisoimage -output ../seed-vm01.iso -volid cidata -joliet -rock user-data meta-data
-ls -lh ../seed-vm01.iso
+genisoimage -output seed-vm01.iso -volid cidata -joliet -rock cloud-init/user-data cloud-init/meta-data
+ls -lh seed-vm01.iso
 ```
+
+**Résultat :** `seed-vm01.iso` créée, taille **366 Ko**, label `cidata`.
 
 **Pourquoi `instance-id` doit changer :** cloud-init l'utilise pour savoir si
 l'instance a déjà été configurée. Un nouvel `instance-id` force un nouveau premier
@@ -86,7 +105,19 @@ hostnamectl
 cloud-init status --wait
 ```
 
-**Résultat observé :** _à compléter_
+**Résultat observé :** déploiement automatisé par `scripts/deploy.sh` (même mécanisme
+que la commande ci-dessus) pour `bd2c-web`, qui sert de VM de travail :
+
+```text
+Static hostname: web01
+Virtualization: kvm
+Operating System: Ubuntu 24.04.5 LTS
+cloud-init status: done
+DataSourceNoCloud [seed=/dev/sr0]
+```
+
+Les 3 VM de l'inventaire ont été créées à partir de copies indépendantes de
+`ubuntu-template-v1.qcow2` (aucun `backing file`).
 
 ### Exercice 5 — Utilisateurs et sécurisation SSH
 
@@ -104,10 +135,17 @@ seule la clé SSH est acceptée, ce qui évite les attaques par force brute.
 **Test :**
 
 ```bash
-ssh -i ~/.ssh/bd2c_tp2 etudiant@<IP>
+ssh -i ~/.ssh/bd2c_tp2 etudiant@192.168.122.198
 ```
 
-**Résultat :** _à compléter_
+**Résultat :** connexion réussie sur `web01` sans mot de passe :
+
+```text
+uid=1002(etudiant) gid=1002(etudiant) groups=1002(etudiant),27(sudo)
+SUDO_OK
+```
+
+La même clé fonctionne sur `db01` et `admin01`.
 
 ### Exercice 6 — Configuration automatique du réseau
 
@@ -115,11 +153,13 @@ Fichier : `cloud-init/network-config` (DHCP v2). Exemple statique :
 `cloud-init/network-config-static`.
 
 ```bash
-genisoimage -output ../seed-reseau.iso -volid cidata -joliet -rock \
-  user-data meta-data network-config
+genisoimage -output seed-reseau.iso -volid cidata -joliet -rock \
+  cloud-init/user-data cloud-init/meta-data cloud-init/network-config
 ```
 
-**DHCP :** _à compléter_ (`ip addr`, `ip route`).
+**DHCP :** interface `enp1s0` en `192.168.122.198/24` (metric 100), passerelle
+`192.168.122.1` via DHCP. Le bail est visible avec
+`sudo virsh net-dhcp-leases default`.
 
 **Adresse statique proposée :** `192.168.122.200/24`, passerelle `192.168.122.1`.
 Vérifier avant utilisation :
@@ -153,7 +193,13 @@ curl -s http://localhost | head
 cat /etc/motd
 ```
 
-**Résultat :** _à compléter_
+**Résultat :** `nginx: active`, `curl localhost` renvoie la page HTML Nginx, et
+`/etc/motd` contient :
+
+```text
+Laboratoire BD2C — Cloud-Init
+Instance : bd2c-web (web01) — rôle : web
+```
 
 ---
 
@@ -203,19 +249,48 @@ Les VM générées : `bd2c-web` (web01), `bd2c-db` (db01), `bd2c-admin` (admin01
 Chaque `instance-id` est unique (`iid-bd2c-web`, etc.) et chaque disque est une copie
 indépendante de l'image de base.
 
-**Résultat :** _à compléter_
+**Résultat :**
+
+```text
+output/bd2c-admin/meta-data:instance-id: iid-bd2c-admin
+output/bd2c-db/meta-data:instance-id: iid-bd2c-db
+output/bd2c-web/meta-data:instance-id: iid-bd2c-web
+```
+
+Les 3 VM sont déployées et joignables :
+
+| VM | IP | Hostname |
+|---|---|---|
+| `bd2c-web` | `192.168.122.198` | `web01` |
+| `bd2c-db` | `192.168.122.88` | `db01` |
+| `bd2c-admin` | `192.168.122.206` | `admin01` |
+
+Une ISO NoCloud `cidata` a été construite par VM dans `output/<vm>/seed.iso`, puis
+copiée dans `/var/lib/libvirt/images/<vm>-seed.iso`.
 
 ### Exercice 11 — Diagnostic et dépannage Cloud-Init
 
 ```bash
 cloud-init status --long
-cloud-init analyze show
+sudo cloud-init analyze show
 sudo tail -n 80 /var/log/cloud-init.log
 sudo tail -n 80 /var/log/cloud-init-output.log
 sudo cloud-init schema --system
 ```
 
-**Cas d'erreur volontaire :** _à compléter_ (indentation YAML ou nom d'interface).
+**Cas d'erreur volontaire :** indentation YAML. En décalant `- default` d'un espace,
+`yaml.safe_load` renvoie :
+
+```text
+yaml.scanner.ScannerError: mapping values are not allowed here
+  in "/tmp/user-data-bad", line 7, column 9
+```
+
+Après correction (copie de l'original), la validation renvoie `FIX OK`.
+`sudo cloud-init schema --system` valide `user-data` et `network-config`.
+
+> `cloud-init analyze show` doit être lancé avec `sudo` : il lit
+> `/var/log/cloud-init.log`, qui appartient à root.
 
 **Pourquoi la même configuration ne se réexécute pas toujours :** cloud-init
 enregistre l'`instance-id` déjà traité. Sans changement d'`instance-id` ni
@@ -237,7 +312,17 @@ module se produit après la lecture des données (paquet, `runcmd`, réseau…).
 Contraintes respectées : noms et `instance-id` uniques, disques indépendants,
 aucune clé privée dans le dépôt, commandes reproductibles, vérification réseau.
 
-**Résultat :** _à compléter_
+**Résultat :**
+
+| VM | Hostname | Rôle | Preuve |
+|---|---|---|---|
+| `bd2c-web` | `web01` | web | `nginx active`, `curl localhost` OK, `/etc/motd` |
+| `bd2c-db` | `db01` | db | PostgreSQL `active`, version 16.15 |
+| `bd2c-admin` | `admin01` | admin | `htop 3.3.0`, `tree 2.1.1`, `vim 9.1` |
+
+Chaque VM a reçu son hostname, l'utilisateur `etudiant`, la clé SSH publique et son
+rôle via le profil. Les configurations sont générées depuis `inventory/vms.yml` et
+`templates/user-data.j2` par `generate.py`.
 
 ---
 
@@ -249,9 +334,26 @@ aucune clé privée dans le dépôt, commandes reproductibles, vérification ré
 - [x] Template Jinja2 + `generate.py`
 - [x] Inventaire des VM
 - [x] Scripts de création et de vérification
-- [ ] Captures (`docs/images/`)
+- [x] Captures (`docs/images/`)
 - [x] Compte rendu
+
+## Captures
+
+| Fichier | Contenu |
+|---|---|
+| `docs/images/01-vms-et-ip.png` | `virsh list --all` + baux DHCP des 3 VM |
+| `docs/images/02-ssh-web-cloud-init.png` | SSH `web01`, `hostnamectl`, `cloud-init status: done` |
+
+![VM et baux DHCP](images/01-vms-et-ip.png)
+
+![SSH web01 et cloud-init](images/02-ssh-web-cloud-init.png)
 
 ## Conclusion
 
-_à compléter après exécution._
+Les 12 exercices du TP2 ont été réalisés sur KVM/libvirt avec Cloud-Init/NoCloud.
+Les 3 VM (`web01`, `db01`, `admin01`) sont déployées depuis une image généralisée,
+avec des disques indépendants, des `instance-id` uniques, un utilisateur commun
+`etudiant`, une connexion SSH par clé et des rôles générés automatiquement depuis
+l'inventaire YAML et le template Jinja2. Les services Nginx et PostgreSQL sont actifs
+et les outils d'administration sont installés. Les configurations et scripts sont
+reproductibles ; les fichiers volumineux (`.qcow2`, `.iso`) restent hors du dépôt.
