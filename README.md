@@ -3,69 +3,74 @@
 Master BD2C · FSAC · Module Virtualisation et Cloud Computing · 2026/2027
 Étudiant : **Mohammed** (`simomn23`)
 
-Personnalisation et automatisation de VM Ubuntu 24.04 avec **Cloud-Init / NoCloud**,
-sur l'hyperviseur KVM/libvirt du TP1.
+Hôte : Windows 11 + WSL2 Ubuntu 26.04 (7,6 Go de RAM). Invitées : Ubuntu Server 24.04.5,
+2 vCPU, 1 Gio, QCOW2 15 Gio, VirtIO, NAT `default`.
+Image de base : `ubuntu-template-v1.qcow2` (template généralisé du TP1).
 
-## Structure
+## Contenu
 
-| Chemin | Rôle | Équivalent sujet |
-|---|---|---|
-| `cloud-init/` | `user-data`, `meta-data`, `network-config` (exemples statiques) | `nocloud/` |
-| `profiles/` | profils de service `web.yml`, `db.yml`, `admin.yml` | `profiles/` |
-| `templates/` | template Jinja2 `user-data.j2` | `templates/` |
-| `inventory/` | inventaire `vms.yml` (3 VM) | `inventory/` |
-| `scripts/` | `setup.sh`, `build-seed.sh`, `deploy.sh`, `check.sh`, `verify-vm.sh`, `cleanup.sh` | — |
-| `output/` | configurations générées par VM (`user-data`, `meta-data`, `network-config`) | `generated/` |
-| `images/` | références de l'image de base et des seeds | `images/` |
-| `generate.py` | génération Jinja2 → `output/` | `generate.py` |
-| `docs/RAPPORT.md` | compte rendu complet | — |
+| Chemin | Rôle |
+|---|---|
+| `cloud-init/user-data` | cloud-config : hostname, utilisateur, clé SSH, paquets, fichiers, `runcmd` (Ex. 2, 5, 7) |
+| `cloud-init/meta-data` | `instance-id` et `local-hostname` (Ex. 3) |
+| `cloud-init/network-config` | réseau v2 DHCP ; exemple statique dans `network-config-static` (Ex. 6) |
+| `profiles/` | profils `web.yml`, `db.yml`, `admin.yml` (Ex. 8) |
+| `templates/user-data.j2` | template Jinja2 (Ex. 9) |
+| `inventory/vms.yml` | inventaire des 3 VM (Ex. 10) |
+| `generate.py` / `scripts/generate.sh` | génération des configurations (Ex. 10) |
+| `scripts/build-seed.sh` | ISO NoCloud `cidata` par VM (Ex. 3, 10) |
+| `scripts/deploy.sh` | copies indépendantes + `virt-install --import` (Ex. 4, 10) |
+| `scripts/check.sh` / `scripts/verify-vm.sh` | vérifications réseau et SSH (Ex. 10-12) |
+| `scripts/cleanup.sh` | suppression des VM de test |
+| `output/` | configurations générées par VM |
+| `images/README.md` | image de base et SHA256 |
+| `docs/RAPPORT.md` | rapport complet : réponses et captures |
+| `docs/images/` | captures de preuve |
 
-## Prérequis
-
-- KVM/libvirt opérationnels (TP1), réseau `default` actif.
-- Image de base généralisée : `/var/lib/libvirt/images/ubuntu-template-v1.qcow2`.
-- Outils : `genisoimage`, `virt-install`, `qemu-img`, `python3`, `python3-venv`.
-
-## Démarrage rapide
+## Ordre d'exécution
 
 ```bash
-# 1. Outils + environnement Python + clé SSH
-bash scripts/setup.sh
-
-# 2. Générer les configurations des 3 VM
-bash scripts/generate.sh
-find output -type f | sort
-
-# 3. Construire une ISO NoCloud par VM
-bash scripts/build-seed.sh
-
-# 4. Déployer les VM (1024 Mo / VM pour tenir sur 8 Go)
-bash scripts/deploy.sh
-
-# 5. Vérifier
-bash scripts/check.sh
-
-# 6. Vérifier une VM par SSH (hostname, cloud-init, réseau, rôle, services)
-bash scripts/verify-vm.sh <IP>
+git clone <url-du-repo> && cd <repo>
+bash scripts/setup.sh          # outils + clé SSH
+bash scripts/generate.sh       # output/<vm>/user-data + meta-data
+bash scripts/build-seed.sh     # output/<vm>/seed.iso
+bash scripts/deploy.sh         # 3 VM (1 Gio / VM)
+bash scripts/check.sh          # état + IP
+bash scripts/verify-vm.sh <IP> # SSH, cloud-init, réseau, rôle, services
 ```
 
 Connexion SSH :
 
 ```bash
 ssh -i ~/.ssh/bd2c_tp2 etudiant@<IP>
-hostnamectl
-cloud-init status --long
 ```
 
-## Règles respectées
+## VM déployées
 
-- **Aucune clé privée** dans le dépôt : seule la clé publique est utilisée.
-- **`instance-id` unique** par VM (`iid-bd2c-web`, `iid-bd2c-db`, `iid-bd2c-admin`).
-- **Disques indépendants** : copie de l'image de base, aucun `backing file`.
-- **Image source jamais modifiée** pendant qu'une VM l'utilise.
-- **Paquets adaptés à Ubuntu** (`sudo`, pas `wheel`).
-- **Commandes reproductibles** dans `scripts/`.
-- Les gros fichiers (`.qcow2`, `.iso`) ne sont pas versionnés (voir `.gitignore`).
+| VM | Hostname | Rôle | IP |
+|---|---|---|---|
+| `bd2c-web` | `web01` | web (Nginx) | `192.168.122.198` |
+| `bd2c-db` | `db01` | db (PostgreSQL) | `192.168.122.88` |
+| `bd2c-admin` | `admin01` | admin (htop, tree, vim) | `192.168.122.206` |
+
+## Résultats clés
+
+- **Cloud-Init** : `status: done`, datasource `NoCloud` (`seed=/dev/sr0`), `errors: []`.
+- **NoCloud** : une ISO `cidata` par VM, `instance-id` uniques (`iid-bd2c-*`).
+- **SSH** : utilisateur `etudiant`, groupe `sudo`, connexion par clé uniquement
+  (`ssh_pwauth: false`).
+- **Réseau** : `enp1s0` en DHCP `192.168.122.198/24`, passerelle `192.168.122.1`.
+- **Services** : Nginx actif sur `web01`, PostgreSQL 16.15 actif sur `db01`, outils
+  d'administration sur `admin01`.
+- **Disques** : 3 copies indépendantes du template, aucun `backing file`.
+- **Template** : inchangé après déploiement.
+
+## Remarque sur les fichiers volumineux
+
+Les `.qcow2` et `.iso` (plusieurs Gio) restent sur l'hôte dans
+`/var/lib/libvirt/images/` et ne sont pas poussés sur GitHub.
+Leur rôle et le SHA256 de l'image de base sont documentés dans
+[`images/README.md`](images/README.md).
 
 ## Livrables
 
